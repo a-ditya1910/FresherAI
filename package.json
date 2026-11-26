@@ -1,0 +1,12 @@
+{
+  "name": "fresherai",
+  "private": true,
+  "scripts": {
+    "setup": "npm install && npm install --prefix backend && npm install --prefix backend/gateway && npm install --prefix backend/services/auth && npm install --prefix backend/services/resume && npm install --prefix backend/services/interview && npm install --prefix backend/services/roadmap && npm install --prefix backend/services/billing && npm install --prefix frontend",
+    "predev": "docker compose -f backend/docker-compose.yml up -d",
+    "dev": "concurrently -k -n gateway,auth,resume,interview,roadmap,billing,web -c auto \"npm run dev --prefix backend/gateway\" \"npm run dev --prefix backend/services/auth\" \"npm run dev --prefix backend/services/resume\" \"npm run dev --prefix backend/services/interview\" \"npm run dev --prefix backend/services/roadmap\" \"npm run dev --prefix backend/services/billing\" \"npm run dev --prefix frontend\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0"
+  }
+}
