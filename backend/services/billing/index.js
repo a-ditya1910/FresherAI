@@ -3,7 +3,7 @@ import express from "express"
 import dotenv from "dotenv"
 import { connectDB } from "./configs/db.js"
 import billingRouter from "./routes/billing.route.js"
-import { producer } from "../../shared/kafka/kafka.js"
+import { connectPublisher } from "../../shared/events/payment.events.js"
 
 dotenv.config()
 
@@ -22,6 +22,6 @@ app.use("/",billingRouter)
 app.listen(PORT , ()=>{
     console.log(`Billing-service Started on ${PORT}`)
     connectDB()
-    producer.connect().catch(console.log)
+    connectPublisher().catch(console.log)
 
 })

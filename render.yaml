@@ -1,0 +1,102 @@
+# free deploy: shares the existing free render redis (only 1 allowed per account),
+# payment events use the redis queue (EVENT_BUS=redis). all keys live in one env group.
+envVarGroups:
+  - name: fresherai-common
+    envVars:
+      - key: INTERNAL_SECRET
+        generateValue: true
+      - key: REDIS_URL
+        value: redis://red-d90el01o3t8c73c6m9t0:6379
+      - key: EVENT_BUS
+        value: redis
+      - key: MONGODB_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false
+
+services:
+  - type: web
+    name: fresherai-gateway
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm install && npm install --prefix gateway
+    startCommand: node gateway/index.js
+    envVars:
+      - fromGroup: fresherai-common
+      - key: FRONTEND_URL
+        value: https://fresher-ai-chi.vercel.app
+      - key: AUTH_SERVICE_URL
+        value: https://fresherai-auth-8dwm.onrender.com
+      - key: RESUME_SERVICE_URL
+        value: https://fresherai-resume-7uzd.onrender.com
+      - key: INTERVIEW_SERVICE_URL
+        value: https://fresherai-interview-ngcq.onrender.com
+      - key: ROADMAP_SERVICE_URL
+        value: https://fresherai-roadmap-wp2v.onrender.com
+      - key: BILLING_SERVICE_URL
+        value: https://fresherai-billing-jcy4.onrender.com
+
+  - type: web
+    name: fresherai-auth
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm install && npm install --prefix services/auth
+    startCommand: node services/auth/index.js
+    envVars:
+      - fromGroup: fresherai-common
+
+  - type: web
+    name: fresherai-resume
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm install && npm install --prefix services/resume
+    startCommand: node services/resume/index.js
+    envVars:
+      - fromGroup: fresherai-common
+
+  - type: web
+    name: fresherai-interview
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm install && npm install --prefix services/interview
+    startCommand: node services/interview/index.js
+    envVars:
+      - fromGroup: fresherai-common
+
+  - type: web
+    name: fresherai-roadmap
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm install && npm install --prefix services/roadmap
+    startCommand: node services/roadmap/index.js
+    envVars:
+      - fromGroup: fresherai-common
+
+  - type: web
+    name: fresherai-billing
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm install && npm install --prefix services/billing
+    startCommand: node services/billing/index.js
+    envVars:
+      - fromGroup: fresherai-common

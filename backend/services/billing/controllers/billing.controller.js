@@ -1,7 +1,7 @@
 import razorpay from "../configs/razorpay.js";
 import Billing from "../models/billing.model.js";
 import crypto from "crypto"
-import { producer } from "../../../shared/kafka/kafka.js";
+import { publishPayment } from "../../../shared/events/payment.events.js";
 
 
 
@@ -92,16 +92,10 @@ export const verifyPayment = async (req, res) => {
     }
 
     // send event before marking paid, so a failed send can be retried by calling verify again
-    await producer.send({
-        topic: "payment.verified",
-        messages: [{
-            key: String(payment.userId),
-            value: JSON.stringify({
-                orderId: payment.razorpayOrderId,
-                userId: payment.userId,
-                coins: payment.interviewCoins
-            })
-        }]
+    await publishPayment({
+        orderId: payment.razorpayOrderId,
+        userId: payment.userId,
+        coins: payment.interviewCoins
     })
 
     payment.status = "paid"
