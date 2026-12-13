@@ -1,5 +1,5 @@
 # free deploy: shares the existing free render redis (only 1 allowed per account),
-# payment events use the redis queue (EVENT_BUS=redis). all keys live in one env group.
+# payment events go through aiven kafka (free tier). all keys live in one env group.
 envVarGroups:
   - name: fresherai-common
     envVars:
@@ -7,8 +7,16 @@ envVarGroups:
         generateValue: true
       - key: REDIS_URL
         value: redis://red-d90el01o3t8c73c6m9t0:6379
-      - key: EVENT_BUS
-        value: redis
+      - key: KAFKA_BROKER
+        value: kafka-4b3dda4-adityada1905-a833.g.aivencloud.com:27717
+      - key: KAFKA_MECHANISM
+        value: scram-sha-256
+      - key: KAFKA_USERNAME
+        sync: false
+      - key: KAFKA_PASSWORD
+        sync: false
+      - key: KAFKA_CA
+        sync: false
       - key: MONGODB_URL
         sync: false
       - key: GROQ_API_KEY

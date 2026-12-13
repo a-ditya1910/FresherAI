@@ -6,7 +6,8 @@ const user = process.env.KAFKA_USERNAME
 const kafka = new Kafka({
     clientId: "fresherai",
     brokers: (process.env.KAFKA_BROKER || "localhost:9092").split(","),
-    ssl: !!user,
+    // aiven signs its certs with its own CA, so pass it in when given
+    ssl: user ? (process.env.KAFKA_CA ? { ca: [process.env.KAFKA_CA] } : true) : false,
     sasl: user ? {
         mechanism: process.env.KAFKA_MECHANISM || "plain",
         username: user,
