@@ -26,6 +26,7 @@
 - Services only accept requests that come through the gateway (shared internal secret), so nobody can call a service directly and fake a user id
 - Payments are credited **exactly once**: billing verifies the Razorpay HMAC and publishes a `payment.verified` event to Kafka keyed by user id, and the auth service credits coins with one atomic update that skips order ids it has already credited
 - Roadmaps and interview history are cached in Redis with TTLs and cleared on writes
+- **Semantic cache** for roadmap generation: reworded roles ("backend dev" vs "Backend Engineer") are served from a pool of up to 5 earlier roadmaps instead of calling the LLM again, using Gemini embeddings and MongoDB Atlas Vector Search
 
 ---
 
@@ -35,8 +36,8 @@
 |---|---|
 | **Frontend** | React, Vite, Redux Toolkit, Tailwind CSS, Axios, Firebase Auth |
 | **Backend** | Node.js, Express, express-http-proxy (gateway) |
-| **AI** | LangChain, LangGraph, Groq (`openai/gpt-oss-120b`) |
-| **Database** | MongoDB (Atlas), Mongoose |
+| **AI** | LangChain, LangGraph, Groq (`openai/gpt-oss-120b`), Gemini embeddings (`gemini-embedding-001`) |
+| **Database** | MongoDB (Atlas), Mongoose, Atlas Vector Search |
 | **Cache / sessions** | Redis (ioredis) |
 | **Messaging** | Apache Kafka (kafkajs) |
 | **Payments** | Razorpay |
@@ -71,6 +72,7 @@
 - **Gateway** checks the `session` cookie in Redis, then forwards the request with `x-user-id` and `x-internal-secret` headers.
 - **Interview graph (LangGraph):** a router sends `start` to the interview agent and `feedback` to the feedback agent; when the last answer is in, the flow goes on to the summary agent.
 - **Roadmap graph (LangGraph):** roadmap agent → resource agent (YouTube Data API).
+- **Roadmap semantic cache:** for requests without a resume, the role is embedded with Gemini (768 dims) and Atlas Vector Search looks for the closest earlier role with the same package. Entries with a cosine score of 0.96 or more count as the same search. Until 5 such roadmaps exist, the graph runs and each new roadmap is saved with its embedding; after that a random one of the 5 is served, so repeat users still see variety. Each entry expires 6 hours after it is saved plus a random 0-3 hours (MongoDB TTL index), so the pool refreshes gradually instead of everything expiring and hitting the LLM at once. Numbers in the role must match exactly, because embeddings barely tell "SDE 1" from "SDE 2". If Gemini or Atlas fails, generation just runs as normal. The vector index is created on startup if it's missing.
 - **Payments:** the event is published *before* the order is marked paid, so if publishing fails the client can call verify again; duplicates are safe because the consumer skips already-credited order ids.
 
 ---
@@ -150,7 +152,7 @@ INTERNAL_SECRET=some_long_random_string
 | auth | 8001 | `MONGODB_URL`, `REDIS_URL`, `INTERNAL_SECRET` + `serviceAccountKey.json` in the service folder (or `FIREBASE_SERVICE_ACCOUNT`) |
 | resume | 8002 | `MONGODB_URL`, `REDIS_URL`, `GROQ_API_KEY`, `INTERNAL_SECRET` |
 | interview | 8003 | `MONGODB_URL`, `REDIS_URL`, `GROQ_API_KEY`, `INTERNAL_SECRET` |
-| roadmap | 8004 | `MONGODB_URL`, `REDIS_URL`, `GROQ_API_KEY`, `YOUTUBE_API_KEY`, `INTERNAL_SECRET` |
+| roadmap | 8004 | `MONGODB_URL`, `REDIS_URL`, `GROQ_API_KEY`, `YOUTUBE_API_KEY`, `GEMINI_API_KEY`, `INTERNAL_SECRET` |
 | billing | 8005 | `MONGODB_URL`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `INTERNAL_SECRET` |
 
 Locally Kafka needs no config (it uses the docker broker on `localhost:9092`). For hosted Kafka (Aiven, Confluent) also set `KAFKA_BROKER`, `KAFKA_USERNAME`, `KAFKA_PASSWORD`, `KAFKA_MECHANISM` and `KAFKA_CA`.
@@ -198,6 +200,8 @@ Tested locally against a separate test database:
 | **Redis cache** | 300 uncached vs 300 cached roadmap reads | p50 100 ms → 15 ms, p95 ~210 ms → 17 ms |
 | **Exactly-once payments** | 300 Kafka events (100 orders × 3 duplicates) while force-killing the auth service 10 times | 1000/1000 coins, 0 double credits, 0 lost |
 | **Load** | 100 concurrent simulated clients through the gateway for 30 s | ~580 req/s, p95 < 265 ms, 0 errors |
+| **Semantic cache** | 8 base roles generated, then 10 reworded roles and 6 near-but-different roles (SDE 2, Data Analyst, iOS Developer...) | 8/10 reworded roles matched, 0/6 false matches, p50 5.2 s → 0.79 s |
+| **Cache pool + expiry** | 5 requests fill the pool, then 8 repeat/reworded requests, 2 different roles, then one entry forced to expire | 7/8 served from the pool across 4 different roadmaps, 0/2 false matches, expiry spread 6.0-8.6 h, expired entry deleted by MongoDB in 21 s |
 
 Everything ran on one laptop, so the load numbers are a lower bound, not production capacity.
 

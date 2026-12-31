@@ -97,6 +97,8 @@ services:
     startCommand: node services/roadmap/index.js
     envVars:
       - fromGroup: fresherai-common
+      - key: GEMINI_API_KEY
+        sync: false
 
   - type: web
     name: fresherai-billing

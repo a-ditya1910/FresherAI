@@ -1,6 +1,7 @@
 import redis from "../../../shared/redis/redis.js";
 import graph from "../graph/roadmap.graph.js";
 import Roadmap from "../models/roadmap.model.js";
+import { findSimilarRoadmap, saveRoadmapToCache } from "../models/roadmapCache.model.js";
 
 
 
@@ -27,16 +28,28 @@ export const generateRoadmap =async (req,res)=> {
       });
       }
 
-      const result = await graph.invoke({
-        role,
-        targetPackage,
-        useResume,
-        resume,
-      })
+      let cached = null
+      if (!useResume) {
+        try {
+          cached = await findSimilarRoadmap(role, targetPackage)
+        } catch (error) {
+          console.log("semantic cache skipped:", error.message)
+        }
+      }
+
+      const fromCache = Boolean(cached?.roadmap)
+      const data = fromCache
+        ? cached.roadmap
+        : (await graph.invoke({ role, targetPackage, useResume, resume })).roadmap
+
+      if (cached && !fromCache) {
+        saveRoadmapToCache(role, targetPackage, cached.embedding, data)
+          .catch(error => console.log("cache save failed:", error.message))
+      }
 
       const roadmap = await Roadmap.create({
         userId,
-        ...result.roadmap
+        ...data
       })
 
       await redis.set(`roadmap:${roadmap._id}`,JSON.stringify(roadmap),"EX", 60*60)
@@ -46,6 +59,7 @@ export const generateRoadmap =async (req,res)=> {
       return res.status(201).json({
         success: true,
         message: "Roadmap generated successfully.",
+        fromCache,
         data: roadmap,
       });
 
